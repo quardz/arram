@@ -14,6 +14,7 @@ import * as migration_20261102_100000_extend_event_116 from './20261102_100000_e
 import * as migration_20261102_110000_extend_campaign_of_116 from './20261102_110000_extend_campaign_of_116';
 import * as migration_20261111_100000_extend_campaign_of_116_to_nov16 from './20261111_100000_extend_campaign_of_116_to_nov16';
 import * as migration_20261118_100000_extend_campaign_of_116_to_nov19 from './20261118_100000_extend_campaign_of_116_to_nov19';
+import * as migration_20261123_100000_extend_campaign_of_116_to_nov24 from './20261123_100000_extend_campaign_of_116_to_nov24';
 
 export const migrations = [
   {
@@ -95,5 +96,10 @@ export const migrations = [
     up: migration_20261118_100000_extend_campaign_of_116_to_nov19.up,
     down: migration_20261118_100000_extend_campaign_of_116_to_nov19.down,
     name: '20261118_100000_extend_campaign_of_116_to_nov19',
+  },
+  {
+    up: migration_20261123_100000_extend_campaign_of_116_to_nov24.up,
+    down: migration_20261123_100000_extend_campaign_of_116_to_nov24.down,
+    name: '20261123_100000_extend_campaign_of_116_to_nov24',
   },
 ];
