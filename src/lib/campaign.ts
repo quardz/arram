@@ -108,6 +108,27 @@ export async function presentPersonIdsInCampaign(payload: Payload, campaignParen
   return ids;
 }
 
+/** People who form a funnel campaign's pool.
+ *  - funnel source is a campaign_parent → present anywhere in that campaign.
+ *  - funnel source is a single session ("strict") → present in that session only. */
+export async function presentPersonIdsForFunnel(payload: Payload, funnelId: number): Promise<Set<number>> {
+  const src = (await payload
+    .findByID({ collection: "events", id: funnelId, overrideAccess: true, depth: 0 })
+    .catch(() => null)) as ({ kind?: string } | null);
+  if (!src) return new Set<number>();
+  if (src.kind === "campaign_parent") return presentPersonIdsInCampaign(payload, funnelId);
+  const ids = new Set<number>();
+  const at = await payload.find({
+    collection: "attendance", overrideAccess: true, depth: 0, limit: 50000,
+    where: { and: [{ event: { equals: funnelId } }, { present: { equals: true } }] },
+  });
+  for (const a of at.docs) {
+    const pid = rel((a as { person: unknown }).person);
+    if (pid != null) ids.add(pid);
+  }
+  return ids;
+}
+
 /** Map person id → their district geoNode id (chunked lookup). */
 export async function peopleDistrictOf(payload: Payload, personIds: number[]): Promise<Map<number, number>> {
   const map = new Map<number, number>();
@@ -158,7 +179,7 @@ export async function campaignRollup(payload: Payload, campaign: CampaignRow, ar
   let eligible = 0;
   const funnelParentId = rel(campaign.funnelParent);
   if (funnelParentId != null) {
-    const present = await presentPersonIdsInCampaign(payload, funnelParentId);
+    const present = await presentPersonIdsForFunnel(payload, funnelParentId);
     const dmap = await peopleDistrictOf(payload, [...present]);
     const area = new Set(areaDistrictIds);
     for (const d of dmap.values()) if (area.has(d)) eligible++;
@@ -189,7 +210,7 @@ export async function campaignDistrictStats(payload: Payload, campaign: Campaign
   const eligByDistrict = new Map<number, number>();
   const funnelParentId = rel(campaign.funnelParent);
   if (funnelParentId != null) {
-    const present = await presentPersonIdsInCampaign(payload, funnelParentId);
+    const present = await presentPersonIdsForFunnel(payload, funnelParentId);
     const dmap = await peopleDistrictOf(payload, [...present]);
     for (const d of dmap.values()) eligByDistrict.set(d, (eligByDistrict.get(d) || 0) + 1);
   } else {

@@ -1,5 +1,5 @@
 import { getPayloadClient } from "@/lib/payload";
-import { districtIdsUnder, presentPersonIdsInCampaign } from "@/lib/campaign";
+import { districtIdsUnder, presentPersonIdsForFunnel } from "@/lib/campaign";
 import { isAdmin, isReadOnly, type CurrentMember } from "@/lib/member";
 import type { Event, Person } from "@/payload-types";
 
@@ -70,7 +70,8 @@ export type Attendee = { id: number; name: string | null; phone: string; present
  *  - Area = every district under the session's node (district session → that
  *    district; region/state session → all districts beneath it).
  *  - If the session has a funnelParent, the pool is narrowed to people who were
- *    marked present in that previous campaign (the gradual funnel). */
+ *    marked present in that previous campaign (the gradual funnel), or — in
+ *    strict mode — in that one previous session. */
 export async function listAttendees(ev: Event, member: CurrentMember): Promise<Attendee[]> {
   const payload = await getPayloadClient();
   const scopeNode = rel(ev.geoNode);
@@ -82,7 +83,7 @@ export async function listAttendees(ev: Event, member: CurrentMember): Promise<A
   if (!areaDistricts.length) return [];
 
   const funnelParentId = rel((ev as unknown as { funnelParent?: unknown }).funnelParent);
-  const funnelSet = funnelParentId != null ? await presentPersonIdsInCampaign(payload, funnelParentId) : null;
+  const funnelSet = funnelParentId != null ? await presentPersonIdsForFunnel(payload, funnelParentId) : null;
 
   const ppl = await payload.find({
     collection: "people", overrideAccess: true, depth: 0, limit: 50000,

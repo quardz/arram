@@ -18,6 +18,8 @@ export async function POST(req: Request) {
   const startAt = body?.startAt ? new Date(String(body.startAt)) : null;
   const endAt = body?.endAt ? new Date(String(body.endAt)) : null;
   const funnelParentId = body?.funnelParentId ? Number(body.funnelParentId) : undefined;
+  // Strict mode: the pool is people present in ONE specific session (e.g. #116).
+  const funnelSessionId = body?.funnelSessionId ? Number(body.funnelSessionId) : undefined;
 
   if (!name) return NextResponse.json({ ok: false, error: "bad_input" }, { status: 400 });
   if (!startAt || !endAt || isNaN(+startAt) || isNaN(+endAt) || +endAt <= +startAt)
@@ -43,18 +45,25 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, error: "bad_parent" }, { status: 400 });
   }
 
+  if (funnelSessionId != null) {
+    const sres = await payload.findByID({ collection: "events", id: funnelSessionId, overrideAccess: true, depth: 0 }).catch(() => null);
+    if (!sres || (sres as { kind?: string }).kind === "campaign_parent")
+      return NextResponse.json({ ok: false, error: "bad_session" }, { status: 400 });
+  }
+  const funnelId = funnelSessionId ?? funnelParentId;
+
   const ev = await payload.create({
     collection: "events", overrideAccess: true,
     data: {
       name, kind: "campaign_parent", geoNode: scopeId,
       takerLevel, startAt: startAt.toISOString(), endAt: endAt.toISOString(),
       date: startAt.toISOString(),
-      funnelParent: funnelParentId,
+      funnelParent: funnelId,
       createdBy: admin.person.id as number,
     } as unknown as { name: string; kind: "campaign_parent" },
   });
 
   const ctx = await auditActor();
-  if (ctx) await audit({ ...ctx, action: "create_session", eventId: ev.id as number, detail: `campaign: ${name} · ${takerLevel}` });
+  if (ctx) await audit({ ...ctx, action: "create_session", eventId: ev.id as number, detail: `campaign: ${name} · ${takerLevel}${funnelSessionId != null ? ` · strict from #${funnelSessionId}` : ""}` });
   return NextResponse.json({ ok: true, id: ev.id });
 }
