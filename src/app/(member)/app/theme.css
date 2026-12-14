@@ -514,3 +514,11 @@ body{
 .org-pick-box{font-size:18px;color:var(--asm-brand);flex:none}
 .org-pick-name{display:flex;flex-direction:column;font-size:15px;font-weight:600;color:var(--asm-ink)}
 .org-pick-name small{font-weight:600;color:var(--asm-muted);font-size:12px}
+
+/* Funnel report table */
+.asm-rpt-wrap{overflow-x:auto;margin:8px 0 4px}
+.asm-rpt{width:100%;border-collapse:collapse;font-size:13.5px;background:#fff;border-radius:12px}
+.asm-rpt th{text-align:right;border-bottom:1.5px solid #cbb69c;padding:8px 6px;color:#7b1e1e;font-size:12px;white-space:nowrap}
+.asm-rpt td{text-align:right;border-bottom:1px solid #eadfce;padding:8px 6px;color:#2a1c12;font-variant-numeric:tabular-nums}
+.asm-rpt th:first-child,.asm-rpt td:first-child{text-align:left}
+.asm-rpt tfoot td{font-weight:700;border-top:1.5px solid #cbb69c;border-bottom:none}

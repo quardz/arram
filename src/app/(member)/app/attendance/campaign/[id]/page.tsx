@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getLang, messages, tr } from "@/lib/i18n";
 import { getCurrentMember, isAdmin } from "@/lib/member";
@@ -69,6 +70,9 @@ export default async function CampaignStatus({ params }: { params: Promise<{ id:
         <h2 className="asm-subhead">{tr(lang, "cst_by_level")}</h2>
         <CampaignCharts stats={stats} nodes={chartNodes} startNodeId={startNodeId} heldNodeIds={heldNodeIds} admin={admin} lang={lang} m={messages(lang)} />
 
+        {admin && (
+          <p className="asm-note"><Link href={`/app/attendance/campaign/${campaign.id}/report`}>📊 {tr(lang, "rpt_link")} →</Link></p>
+        )}
         {admin && <DeleteEventButton eventId={campaign.id as number} kind="campaign_parent" redirectTo="/app/attendance" m={messages(lang)} />}
       </main>
     </>
