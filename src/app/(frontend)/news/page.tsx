@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 };
 
 function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("en-IN", {
+  return new Date(iso).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata",
     day: "numeric",
     month: "long",
     year: "numeric",

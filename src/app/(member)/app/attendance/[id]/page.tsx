@@ -35,7 +35,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
   const canAdd = open && !funnel && canTake && isAdmin(member); // quick-add stays admin-gated
 
   const fmt = (d?: string | null) =>
-    d ? new Date(d).toLocaleString(lang === "ta" ? "ta-IN" : "en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+    d ? new Date(d).toLocaleString(lang === "ta" ? "ta-IN" : "en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
 
   return (
     <>

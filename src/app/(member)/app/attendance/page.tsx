@@ -66,7 +66,7 @@ export default async function AttendanceList() {
       })
     : { docs: [] as Event[] };
 
-  const fmt = (d?: string | null) => (d ? new Date(d).toLocaleDateString(lang === "ta" ? "ta-IN" : "en-IN", { day: "numeric", month: "short" }) : "");
+  const fmt = (d?: string | null) => (d ? new Date(d).toLocaleDateString(lang === "ta" ? "ta-IN" : "en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" }) : "");
   const statusLabel = (ev: Ev) => {
     const s = campaignStatus(ev);
     if (s === "open") return { cls: "open", text: tr(lang, "att_status_open") };

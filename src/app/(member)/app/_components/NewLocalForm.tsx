@@ -7,7 +7,7 @@ export default function NewLocalForm({ districts, m }: { districts: District[]; 
   const router = useRouter();
   const [title, setTitle] = useState("");
   const [districtId, setDistrictId] = useState(districts[0]?.id ? String(districts[0].id) : "");
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)); // today in IST
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 

@@ -34,7 +34,7 @@ export default async function NewsArticlePage({
       <PageHeader title={item.title} breadcrumb="News" />
       <article className="prose-asm mx-auto max-w-3xl px-4 py-16 lg:px-8">
         <p className="text-sm font-semibold uppercase tracking-wide text-saffron">
-          {new Date(item.date).toLocaleDateString("en-IN", {
+          {new Date(item.date).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata",
             day: "numeric",
             month: "long",
             year: "numeric",

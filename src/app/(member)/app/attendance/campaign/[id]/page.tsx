@@ -49,7 +49,7 @@ export default async function CampaignStatus({ params }: { params: Promise<{ id:
   const pct = eligible ? Math.round((checked / eligible) * 100) : 0;
   const status = campaignStatus(campaign);
   const fmt = (d?: string | null) =>
-    d ? new Date(d).toLocaleString(lang === "ta" ? "ta-IN" : "en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+    d ? new Date(d).toLocaleString(lang === "ta" ? "ta-IN" : "en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
 
   return (
     <>

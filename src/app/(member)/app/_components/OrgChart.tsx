@@ -45,7 +45,7 @@ export default function OrgChart({ nodes, assignments, isAdmin, lang, roleLabels
     const label = m.org_last_login || "Last login";
     if (!a.lastLoginAt) return `${label}: ${m.org_never || "Never"}`;
     const d = new Date(a.lastLoginAt);
-    const when = d.toLocaleString(lang === "ta" ? "ta-IN" : "en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    const when = d.toLocaleString(lang === "ta" ? "ta-IN" : "en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
     return `${label}: ${when}`;
   };
 

@@ -258,7 +258,7 @@ export default function HomePage() {
                   )}
                   <div className="flex flex-1 flex-col p-7">
                     <p className="text-xs font-semibold uppercase tracking-wider text-saffron">
-                      {new Date(item.date).toLocaleDateString("en-IN", {
+                      {new Date(item.date).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata",
                         day: "numeric",
                         month: "long",
                         year: "numeric",

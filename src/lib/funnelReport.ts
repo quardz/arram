@@ -1,5 +1,5 @@
 import type { Payload } from "payload";
-import { districtIdsUnder, presentPersonIdsForFunnel } from "@/lib/campaign";
+import { presentPersonIdsForFunnel } from "@/lib/campaign";
 
 const rel = (v: unknown): number | undefined =>
   v == null ? undefined : typeof v === "object" ? (v as { id?: number }).id : (v as number);
@@ -22,127 +22,139 @@ export type FunnelReport = {
   totals: Omit<FunnelRow, "districtId" | "name">;
 };
 
-/** person id → district geoNode id, for a set of people (chunked). */
-async function districtsOf(payload: Payload, ids: number[]): Promise<Map<number, number>> {
-  const map = new Map<number, number>();
-  const all = [...new Set(ids)];
-  for (let i = 0; i < all.length; i += 500) {
-    const chunk = all.slice(i, i + 500);
-    const r = await payload.find({
-      collection: "people", overrideAccess: true, depth: 0, limit: chunk.length, pagination: false,
-      where: { id: { in: chunk } }, select: { geoNode: true },
-    });
-    for (const p of r.docs) {
-      const d = rel((p as { geoNode?: unknown }).geoNode);
-      if (d != null) map.set(p.id as number, d);
-    }
-  }
-  return map;
-}
-
-async function presentIn(payload: Payload, eventIds: number[]): Promise<Set<number>> {
-  const s = new Set<number>();
-  if (!eventIds.length) return s;
-  const at = await payload.find({
-    collection: "attendance", overrideAccess: true, depth: 0, limit: 100000, pagination: false,
-    where: { and: [{ event: { in: eventIds } }, { present: { equals: true } }] }, select: { person: true },
-  });
-  for (const a of at.docs) {
-    const pid = rel((a as { person?: unknown }).person);
-    if (pid != null) s.add(pid);
-  }
-  return s;
-}
-
-/** The people a session lists (same rule as listAttendees): everyone in the
- *  districts under its node, narrowed by its own funnel if it has one, plus
- *  anyone already marked present there. Returns person → district. */
-async function sessionPool(payload: Payload, ev: Ev, present: Set<number>): Promise<Map<number, number>> {
-  const out = new Map<number, number>();
-  const node = rel(ev.geoNode);
-  if (!node) return out;
-  const districts = await districtIdsUnder(payload, node);
-  if (!districts.length) return out;
-  const fp = rel(ev.funnelParent);
-  const funnel = fp != null ? await presentPersonIdsForFunnel(payload, fp) : null;
-  const ppl = await payload.find({
-    collection: "people", overrideAccess: true, depth: 0, limit: 100000, pagination: false,
-    where: { geoNode: { in: districts } }, select: { geoNode: true },
-  });
-  for (const p of ppl.docs) {
-    const pid = p.id as number;
-    if (funnel && !funnel.has(pid) && !present.has(pid)) continue;
-    const d = rel((p as { geoNode?: unknown }).geoNode);
-    if (d != null) out.set(pid, d);
-  }
-  return out;
-}
-
 const inc = (m: Map<number, number>, k: number) => m.set(k, (m.get(k) || 0) + 1);
 
 /** District-wise funnel report for a campaign: its source (funnelParent —
- *  a whole campaign or, in strict mode, one session) vs. the campaign itself. */
+ *  a whole campaign or, in strict mode, one session) vs. the campaign itself.
+ *  Bulk-loads the geo tree, people and attendance once (a handful of queries)
+ *  instead of querying per session. */
 export async function funnelReport(payload: Payload, campaignId: number): Promise<FunnelReport | null> {
   const campaign = (await payload.findByID({ collection: "events", id: campaignId, overrideAccess: true, depth: 0 }).catch(() => null)) as Ev | null;
   if (!campaign) return null;
 
-  const sourcePool = new Map<number, number>();
-  const sourcePresent = new Map<number, number>();
+  // Sessions on both sides of the funnel.
+  const childrenOf = async (id: number) =>
+    (await payload.find({
+      collection: "events", overrideAccess: true, depth: 0, limit: 5000, pagination: false,
+      where: { parentEvent: { equals: id } },
+    })).docs as unknown as Ev[];
+
   let source: FunnelReport["source"] = null;
+  let srcSessions: Ev[] = [];
   const srcId = rel(campaign.funnelParent);
   if (srcId != null) {
     const src = (await payload.findByID({ collection: "events", id: srcId, overrideAccess: true, depth: 0 }).catch(() => null)) as Ev | null;
     if (src) {
-      const srcSessions: Ev[] = src.kind === "campaign_parent"
-        ? ((await payload.find({ collection: "events", overrideAccess: true, depth: 0, limit: 5000, pagination: false, where: { parentEvent: { equals: src.id } } })).docs as unknown as Ev[])
-        : [src];
+      srcSessions = src.kind === "campaign_parent" ? await childrenOf(src.id) : [src];
       source = { id: src.id, name: src.name, kind: String(src.kind), sessions: srcSessions.length };
-      for (const s of srcSessions) {
-        const pres = await presentIn(payload, [s.id]);
-        const pool = await sessionPool(payload, s, pres);
-        for (const d of pool.values()) inc(sourcePool, d);
-        const missing = [...pres].filter((p) => !pool.has(p));
-        const extra = missing.length ? await districtsOf(payload, missing) : new Map<number, number>();
-        for (const p of pres) {
-          const d = pool.get(p) ?? extra.get(p);
-          if (d != null) inc(sourcePresent, d);
+    }
+  }
+  const ownSessions: Ev[] = campaign.kind === "campaign_parent" ? await childrenOf(campaign.id) : [campaign];
+
+  // Geo tree → districts under any node (memoised, in memory).
+  const geo = await payload.find({
+    collection: "geoNodes", overrideAccess: true, depth: 0, limit: 100000, pagination: false,
+    select: { name: true, level: true, parent: true },
+  });
+  const nodeLevel = new Map<number, string>();
+  const nodeName = new Map<number, string>();
+  const kids = new Map<number, number[]>();
+  for (const n of geo.docs as unknown as { id: number; name?: string; level?: string; parent?: unknown }[]) {
+    nodeLevel.set(n.id, String(n.level ?? ""));
+    nodeName.set(n.id, String(n.name ?? n.id));
+    const p = rel(n.parent);
+    if (p != null) { if (!kids.has(p)) kids.set(p, []); kids.get(p)!.push(n.id); }
+  }
+  const underMemo = new Map<number, number[]>();
+  const districtsUnder = (node: number): number[] => {
+    if (underMemo.has(node)) return underMemo.get(node)!;
+    let out: number[];
+    const lvl = nodeLevel.get(node);
+    if (lvl === "district") out = [node];
+    else if (lvl === "state") out = [...nodeLevel].filter(([, l]) => l === "district").map(([id]) => id);
+    else {
+      out = [];
+      let frontier = [node];
+      while (frontier.length) {
+        const next: number[] = [];
+        for (const f of frontier) for (const k of kids.get(f) || []) {
+          if (nodeLevel.get(k) === "district") out.push(k); else next.push(k);
         }
+        frontier = next;
       }
     }
+    underMemo.set(node, out);
+    return out;
+  };
+
+  // Everyone's district, once.
+  const ppl = await payload.find({
+    collection: "people", overrideAccess: true, depth: 0, limit: 1000000, pagination: false,
+    select: { geoNode: true },
+  });
+  const personDistrict = new Map<number, number>();
+  const peopleIn = new Map<number, number[]>();
+  for (const p of ppl.docs as unknown as { id: number; geoNode?: unknown }[]) {
+    const d = rel(p.geoNode);
+    if (d == null) continue;
+    personDistrict.set(p.id, d);
+    if (!peopleIn.has(d)) peopleIn.set(d, []);
+    peopleIn.get(d)!.push(p.id);
   }
 
-  // This campaign: eligible by the person's district, present by the session's district.
-  const eligible = new Map<number, number>();
-  const present = new Map<number, number>();
-  const sessions = (await payload.find({
-    collection: "events", overrideAccess: true, depth: 0, limit: 5000, pagination: false,
-    where: { parentEvent: { equals: campaign.id } },
-  })).docs as unknown as Ev[];
-  const isCampaign = campaign.kind === "campaign_parent";
-  const own: Ev[] = isCampaign ? sessions : [campaign];
-  for (const s of own) {
-    const pres = await presentIn(payload, [s.id]);
-    const pool = await sessionPool(payload, s, pres);
-    for (const d of pool.values()) inc(eligible, d);
-    const missing = [...pres].filter((p) => !pool.has(p));
-    const extra = missing.length ? await districtsOf(payload, missing) : new Map<number, number>();
-    for (const p of pres) {
-      const d = pool.get(p) ?? extra.get(p);
-      if (d != null) inc(present, d);
+  // Present attendance for every session involved, in one query.
+  const presentBy = new Map<number, Set<number>>();
+  const allIds = [...new Set([...srcSessions, ...ownSessions].map((s) => s.id))];
+  if (allIds.length) {
+    const at = await payload.find({
+      collection: "attendance", overrideAccess: true, depth: 0, limit: 1000000, pagination: false,
+      where: { and: [{ event: { in: allIds } }, { present: { equals: true } }] },
+      select: { person: true, event: true },
+    });
+    for (const a of at.docs as unknown as { person?: unknown; event?: unknown }[]) {
+      const e = rel(a.event), p = rel(a.person);
+      if (e == null || p == null) continue;
+      if (!presentBy.has(e)) presentBy.set(e, new Set());
+      presentBy.get(e)!.add(p);
     }
   }
 
+  // Funnel sets, computed once per funnel source.
+  const funnelMemo = new Map<number, Set<number>>();
+  const funnelOf = async (id: number) => {
+    if (!funnelMemo.has(id)) funnelMemo.set(id, await presentPersonIdsForFunnel(payload, id));
+    return funnelMemo.get(id)!;
+  };
+
+  /** Same rule as listAttendees: people in the session's districts, narrowed by
+   *  its own funnel if any, plus anyone already marked present there. */
+  const tally = async (sessions: Ev[], poolOut: Map<number, number>, presentOut: Map<number, number>) => {
+    for (const s of sessions) {
+      const node = rel(s.geoNode);
+      const pres = presentBy.get(s.id) ?? new Set<number>();
+      const fp = rel(s.funnelParent);
+      const funnel = fp != null ? await funnelOf(fp) : null;
+      for (const d of node != null ? districtsUnder(node) : []) {
+        for (const pid of peopleIn.get(d) || []) {
+          if (funnel && !funnel.has(pid) && !pres.has(pid)) continue;
+          inc(poolOut, d);
+        }
+      }
+      for (const pid of pres) {
+        const d = personDistrict.get(pid);
+        if (d != null) inc(presentOut, d);
+      }
+    }
+  };
+
+  const sourcePool = new Map<number, number>(), sourcePresent = new Map<number, number>();
+  const eligible = new Map<number, number>(), present = new Map<number, number>();
+  await tally(srcSessions, sourcePool, sourcePresent);
+  await tally(ownSessions, eligible, present);
+
   const ids = new Set<number>([...sourcePool.keys(), ...sourcePresent.keys(), ...eligible.keys(), ...present.keys()]);
-  const names = new Map<number, string>();
-  if (ids.size) {
-    const g = await payload.find({
-      collection: "geoNodes", overrideAccess: true, depth: 0, limit: ids.size, pagination: false,
-      where: { id: { in: [...ids] } }, select: { name: true },
-    });
-    for (const n of g.docs) names.set(n.id as number, String((n as { name?: string }).name ?? n.id));
-  }
   const rows: FunnelRow[] = [...ids].map((d) => ({
-    districtId: d, name: names.get(d) ?? String(d),
+    districtId: d, name: nodeName.get(d) ?? String(d),
     sourcePool: sourcePool.get(d) || 0, sourcePresent: sourcePresent.get(d) || 0,
     eligible: eligible.get(d) || 0, present: present.get(d) || 0,
   })).sort((a, b) => a.name.localeCompare(b.name));

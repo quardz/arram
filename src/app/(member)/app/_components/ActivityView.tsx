@@ -23,7 +23,7 @@ export default function ActivityView({ isAdmin, m }: { isAdmin: boolean; m: Reco
   useEffect(() => { load(scope); }, [scope, load]);
 
   const label = (a: string) => m[`act_${a}`] || a;
-  const fmt = (s: string) => { try { return new Date(s).toLocaleString(); } catch { return s; } };
+  const fmt = (s: string) => { try { return new Date(s).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }); } catch { return s; } };
 
   return (
     <div>

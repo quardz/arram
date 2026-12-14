@@ -49,7 +49,7 @@ export default async function AnalyticsPage() {
   const totalChecked = [...rollups.values()].reduce((n, r) => n + r.checked, 0);
   const totalEligible = [...rollups.values()].reduce((n, r) => n + r.eligible, 0);
   const overallPct = totalEligible ? Math.round((totalChecked / totalEligible) * 100) : 0;
-  const fmt = (d?: string | null) => (d ? new Date(d).toLocaleDateString(lang === "ta" ? "ta-IN" : "en-IN", { day: "numeric", month: "short" }) : "");
+  const fmt = (d?: string | null) => (d ? new Date(d).toLocaleDateString(lang === "ta" ? "ta-IN" : "en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" }) : "");
 
   // Campaigns sorted by completion rate (desc) for the bar list.
   const rows = campaigns.map((c) => {

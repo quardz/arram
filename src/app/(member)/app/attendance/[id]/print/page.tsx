@@ -20,7 +20,7 @@ export default async function PrintAttendance({ params }: { params: Promise<{ id
   if (!ev) notFound();
   const lang = await getLang();
   const node = typeof ev.geoNode === "object" ? (ev.geoNode as GeoNode) : null;
-  const fmt = (d?: string | null) => (d ? new Date(d).toLocaleDateString(lang === "ta" ? "ta-IN" : "en-IN") : "");
+  const fmt = (d?: string | null) => (d ? new Date(d).toLocaleDateString(lang === "ta" ? "ta-IN" : "en-IN", { timeZone: "Asia/Kolkata" }) : "");
 
   const payload = await getPayloadClient();
   const at = await payload.find({
@@ -58,7 +58,7 @@ export default async function PrintAttendance({ params }: { params: Promise<{ id
             ))}
           </tbody>
         </table>
-        <div className="print-foot">{tr(lang, "print_generated")}: {new Date().toLocaleString(lang === "ta" ? "ta-IN" : "en-IN")}</div>
+        <div className="print-foot">{tr(lang, "print_generated")}: {new Date().toLocaleString(lang === "ta" ? "ta-IN" : "en-IN", { timeZone: "Asia/Kolkata" })}</div>
       </div>
     </main>
   );
